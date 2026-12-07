@@ -1,4 +1,4 @@
-# BIST100 Hisse & Portföy Takip Uygulaması (`bist100-hisse-portfoy-takip`)
+# BIST100 Hisse & Portföy Takip Uygulaması (`bist100-hisse-takip-portfoy`)
 
 Borsa İstanbul (BIST100) hisseleri için alış/satış işlemlerinizi, ağırlıklı ortalama maliyetinizi, gerçekleşmiş ve gerçekleşmemiş kâr/zarar durumunuzu, sektör dağılımınızı ve tarihsel fiyat grafiklerinizi tamamen yerel bilgisayarınızda takip edebileceğiniz modern **React 19 + TypeScript + Vite** tabanlı bir portföy yönetim uygulamasıdır.
 
@@ -7,7 +7,7 @@ Borsa İstanbul (BIST100) hisseleri için alış/satış işlemlerinizi, ağırl
 ## Klasör Yapısı
 
 ```text
-bist100-hisse-portfoy-takip/
+bist100-hisse-takip-portfoy/
 ├── public/
 │   └── sample_portfolio.json   # İlk kurulumda test için anonim örnek portföy verisi
 ├── src/
@@ -52,8 +52,8 @@ bist100-hisse-portfoy-takip/
 
 ### Adım 2: Projeyi İndirin ve Bağımlılıkları Kurun
 ```powershell
-git clone https://github.com/sahinbunyamin/bist100-hisse-portfoy-takip.git
-cd bist100-hisse-portfoy-takip
+git clone https://github.com/sahinbunyamin/bist100-hisse-takip-portfoy.git
+cd bist100-hisse-takip-portfoy
 npm install
 ```
 
