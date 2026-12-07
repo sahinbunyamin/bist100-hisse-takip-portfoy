@@ -1,0 +1,66 @@
+{
+  "version": "1.1.0",
+  "date": "2026-12-07",
+  "transactions": [
+    {
+      "id": "demo-1",
+      "stockCode": "THYAO",
+      "stockName": "Türk Hava Yolları",
+      "originalQuantity": 100,
+      "quantity": 100,
+      "price": 265.50,
+      "date": "2025-01-15",
+      "totalValue": 26550.00
+    },
+    {
+      "id": "demo-2",
+      "stockCode": "EREGL",
+      "stockName": "Ereğli Demir Çelik",
+      "originalQuantity": 500,
+      "quantity": 500,
+      "price": 48.20,
+      "date": "2025-02-10",
+      "totalValue": 24100.00
+    },
+    {
+      "id": "demo-3",
+      "stockCode": "TUPRS",
+      "stockName": "Tüpraş",
+      "originalQuantity": 150,
+      "quantity": 150,
+      "price": 152.40,
+      "date": "2025-03-05",
+      "totalValue": 22860.00
+    },
+    {
+      "id": "demo-4",
+      "stockCode": "SISE",
+      "stockName": "Şişecam",
+      "originalQuantity": 400,
+      "quantity": 400,
+      "price": 41.80,
+      "date": "2025-04-12",
+      "totalValue": 16720.00
+    },
+    {
+      "id": "demo-5",
+      "stockCode": "SASA",
+      "stockName": "SASA Polyester",
+      "originalQuantity": 1000,
+      "quantity": 1000,
+      "price": 4.25,
+      "date": "2025-05-20",
+      "totalValue": 4250.00
+    }
+  ],
+  "sellHistory": [],
+  "customStocks": [],
+  "marketPrices": {
+    "THYAO": 288.00,
+    "EREGL": 51.40,
+    "TUPRS": 161.20,
+    "SISE": 43.90,
+    "SASA": 4.60
+  },
+  "historicalData": {}
+}

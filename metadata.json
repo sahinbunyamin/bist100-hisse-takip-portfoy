@@ -1,0 +1,5 @@
+{
+  "name": "BIST100 Portföy Takip",
+  "description": "BIST100 hisseleri için manuel alım/satım işlemleri girebileceğiniz, portföyünüzü takip edip Gemini AI ile analiz edebileceğiniz React uygulaması.",
+  "requestFramePermissions": []
+}
