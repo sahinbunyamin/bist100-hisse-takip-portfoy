@@ -4,6 +4,16 @@ Borsa İstanbul (BIST100) hisseleri için alış/satış işlemlerinizi, FIFO + 
 
 ---
 
+## Ekran Görüntüleri
+
+### Portföy Özeti, Sektör Dağılımı ve Altın/Dolar Kıyaslaması
+![Portföy Özeti ve Kâr/Zarar Görünümü](./docs/screenshot-summary.jpg)
+
+### Hisse Takip Listem (Watchlist) ve Çoklu Kıyaslama Grafiği
+![Hisse Takip Listem ve Altın/USD/BIST100/Enflasyon Kıyaslama Grafiği](./docs/screenshot-watchlist.jpg)
+
+---
+
 ## Klasör Yapısı
 
 ```text
