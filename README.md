@@ -4,10 +4,8 @@ Borsa İstanbul (BIST100) hisseleri için alış/satış işlemlerinizi, FIFO + 
 
 ---
 
-## Ekran Görüntüsü
-
-### Geniş Ekran Portföy Özeti, En Büyük 4 Varlık ve Portföy vs Piyasa (TWR) Grafiği
-![Portföy Özeti ve Grafikler](./docs/screen-ozet-takip.png)
+## Özet Ekran Görünümü
+![Portföy Özeti, En Büyük 4 Varlık ve Portföy vs Piyasa (TWR) Grafiği](./docs/screen-ozet-takip.png)
 
 ---
 
@@ -74,10 +72,14 @@ bist100-hisse-takip-portfoy/
 * **`D` Bölünme İşaretleri & Yüzer Tooltip:** Bölünme yaşanan aylarda grafikte altta **`D`** dairesi, üstte oran rozeti görünür. Rozet üzerine gelindiğinde grafiği kaydırmayan yüzer tooltip içinde **Tarih**, **Oran**, **Ham Öncesi → Teorik Sonrası Fiyat** ve **Önceki → Sonraki Adet** bilgileri sunulur.
 * **Çift Kayıt Korumalı Manuel Onay:** Portföyde işlenmemiş bölünmeler için grafiğin altında **Bedelsiz Ekle (0 TL)**, **Bedelli Ekle** veya **Yoksay** onay kartı çıkar.
 
+![Hisse Detay Analizi, FIFO Ortalama Maliyet ve Bölünme (D) İşaretleri](./docs/screen-hisse-detay.png)
+
 ### 6. Hisse Takip Listem (Watchlist) & Çoklu Kıyaslama Grafiği
 * **İzleme & Hedef Alım Alarmı:** Hedef alım fiyatının altına inen hisselerde **`ALIM BÖLGESİNDE`**, portföyde de bulunanlarda **`PORTFÖYDE`** rozeti görünür; **Al** butonuyla hisse kodu ve güncel fiyat hazır dolu şekilde Yeni İşlem modalı açılır.
 * **5 Yıllık Önbellekli Takip Grafiği:** İlk açılışta 1 kez 5 yıllık günlük kapanış verisi `data/watchlist_history/<HISSE>.json` içine kaydedilir; `1A / 3A / 6A / Yılbaşı / 1Y / 3Y / 5Y` dönemleri ve `Günlük / 4 Günlük / Haftalık / 10 Günlük / Aylık` çözünürlükler tamamen yerelden çizilir.
 * **Çoklu Kıyaslama & TÜİK Enflasyon Editörü:** Hisse rozetini aç/kapa dahil `USD`, `Altın (AU)`, `BIST100 (XU100)` ve `data/inflation.json` içindeki TCMB/TÜİK aylık verilerine dayalı **Enflasyon (ENF)** kıyaslaması yapılır.
+
+![Hisse Takip Listem (Watchlist) ve Çoklu Kıyaslama Grafiği](./docs/screen-takip-listesi.png)
 
 ### 7. Koyu / Açık Tema ve Opsiyonel Gemini AI
 * Varsayılan göz dostu **Koyu Tema** ve sağ üstten tek tıkla **Açık Tema** geçişi.
@@ -113,16 +115,6 @@ npm run lint      # TypeScript tip kontrolü
 npm run build     # Üretim paketini (dist/) oluşturur
 npm run preview   # Derlenen paketi yerelde çalıştırır (http://localhost:4173)
 ```
-
----
-
-## Diğer Ekran Görüntüleri
-
-### Hisse Takip Listem (Watchlist) ve Çoklu Kıyaslama Grafiği
-![Hisse Takip Listem ve Kıyaslama Grafiği](./docs/screen-takip-listesi.png)
-
-### Hisse Detay Analizi, FIFO Ortalama Maliyet ve Bölünme (`D`) İşaretleri
-![Hisse Detay Analizi ve Bölünmeler](./docs/screen-hisse-detay.png)
 
 ---
 
