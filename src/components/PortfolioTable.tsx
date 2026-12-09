@@ -73,6 +73,10 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({ transactions, sellTrans
               ) : transactions.map((t) => {
                 const isFullySold = t.quantity === 0;
                 const isPartiallySold = t.quantity < t.originalQuantity && t.quantity > 0;
+                const isBedelsiz = t.buyType === 'bedelsiz' || (!t.buyType && t.price === 0);
+                const isBedelli = t.buyType === 'bedelli' || (!t.buyType && ((t.id.startsWith('SPLIT-') && t.price > 0) || (t.price >= 0.99 && t.price <= 1.01)));
+                const isHalkaArz = t.buyType === 'halka_arz';
+                const isTemettu = t.buyType === 'temettu';
 
                 let rowClass = "hover:bg-slate-50 transition-colors group";
                 let qtyClass = "font-medium text-slate-700";
@@ -88,13 +92,19 @@ const PortfolioTable: React.FC<PortfolioTableProps> = ({ transactions, sellTrans
                 return (
                   <tr key={t.id} className={rowClass}>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <div>
                           <div className="font-bold text-slate-800">{t.stockCode}</div>
                           <div className="text-xs text-slate-500">{t.stockName}</div>
                         </div>
-                        {isFullySold && <span className="text-[10px] px-1.5 py-0.5 bg-red-200 text-red-800 rounded">SATILDI</span>}
-                        {isPartiallySold && <span className="text-[10px] px-1.5 py-0.5 bg-amber-200 text-amber-800 rounded">KISMEN</span>}
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {isBedelsiz && <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 text-purple-800 rounded font-medium">BEDELSİZ</span>}
+                          {isBedelli && <span className="text-[10px] px-1.5 py-0.5 bg-indigo-100 text-indigo-800 rounded font-medium">BEDELLİ</span>}
+                          {isHalkaArz && <span className="text-[10px] px-1.5 py-0.5 bg-sky-100 text-sky-800 rounded font-medium">HALKA ARZ</span>}
+                          {isTemettu && <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded font-medium">TEMETTÜ</span>}
+                          {isFullySold && <span className="text-[10px] px-1.5 py-0.5 bg-red-200 text-red-800 rounded">SATILDI</span>}
+                          {isPartiallySold && <span className="text-[10px] px-1.5 py-0.5 bg-amber-200 text-amber-800 rounded">KISMEN</span>}
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-600">

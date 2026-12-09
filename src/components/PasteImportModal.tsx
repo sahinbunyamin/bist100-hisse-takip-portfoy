@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Clipboard, X, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react';
+import { Clipboard, X, ArrowRight, AlertCircle, CheckCircle, Trash2 } from 'lucide-react';
 import { Transaction, SellTransaction } from '../types';
 import { BIST_STOCKS } from '../data/stocks';
 
@@ -28,6 +28,14 @@ const PasteImportModal: React.FC<PasteImportModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const handleClearData = () => {
+    setText("");
+    setPreviewTransactions([]);
+    setPreviewSellTransactions([]);
+    setPreviewPrices([]);
+    setError(null);
+  };
 
   const getTitle = () => {
     switch (mode) {
@@ -325,7 +333,16 @@ const PasteImportModal: React.FC<PasteImportModalProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex justify-between items-center gap-3">
+                <button
+                    type="button"
+                    onClick={handleClearData}
+                    disabled={!text.trim() && !error}
+                    className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Verileri Temizle</span>
+                </button>
                 <button 
                     onClick={parseData}
                     disabled={!text.trim()}
@@ -397,15 +414,12 @@ const PasteImportModal: React.FC<PasteImportModalProps> = ({
 
                 <div className="flex gap-3 justify-end pt-4">
                     <button 
-                        onClick={() => {
-                          setPreviewTransactions([]); 
-                          setPreviewSellTransactions([]);
-                          setPreviewPrices([]); 
-                          setText("");
-                        }}
-                        className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors"
+                        type="button"
+                        onClick={handleClearData}
+                        className="flex items-center gap-1.5 px-4 py-2 text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg font-medium transition-colors"
                     >
-                        Geri Dön
+                        <Trash2 className="w-4 h-4" />
+                        <span>Verileri Temizle</span>
                     </button>
                     <button 
                         onClick={handleConfirm}

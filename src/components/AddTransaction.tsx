@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { PlusCircle, Search, Calendar, Hash, MinusCircle, TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
-import { Transaction, Stock } from '../types';
+import { Transaction, Stock, BuyType } from '../types';
 
 interface AddTransactionProps {
   onAdd: (transaction: Transaction) => void;
@@ -9,10 +9,13 @@ interface AddTransactionProps {
   currentTransactions: Transaction[];
   allStocks: Stock[];
   onDefineStock: (stock: Stock) => void;
+  prefill?: { stockCode: string; price?: number } | null;
+  onPrefillConsumed?: () => void;
 }
 
-const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentTransactions, allStocks, onDefineStock }) => {
+const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentTransactions, allStocks, onDefineStock, prefill, onPrefillConsumed }) => {
   const [mode, setMode] = useState<'buy' | 'sell'>('buy');
+  const [buyType, setBuyType] = useState<BuyType>('normal');
   
   const [selectedStock, setSelectedStock] = useState<string>("");
   const [quantity, setQuantity] = useState<string>("");
@@ -24,6 +27,20 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
   const [isDefiningNew, setIsDefiningNew] = useState(false);
   const [newStockName, setNewStockName] = useState("");
   const [newStockSector, setNewStockSector] = useState("");
+
+  useEffect(() => {
+    if (prefill && prefill.stockCode) {
+      setMode('buy');
+      setBuyType('normal');
+      setSelectedStock(prefill.stockCode);
+      setSearchTerm('');
+      setIsDefiningNew(false);
+      if (prefill.price && prefill.price > 0) {
+        setPrice(String(prefill.price));
+      }
+      onPrefillConsumed?.();
+    }
+  }, [prefill, onPrefillConsumed]);
 
   // Filter logic
   const filteredStocks = allStocks.filter(stock => 
@@ -96,7 +113,8 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
         quantity: qty,
         price: prc,
         date: date,
-        totalValue: qty * prc
+        totalValue: qty * prc,
+        buyType
       };
 
       onAdd(newTransaction);
@@ -113,6 +131,7 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
     // Reset form
     setQuantity("");
     setPrice("");
+    setBuyType('normal');
     setSelectedStock("");
     setSearchTerm("");
     setIsDefiningNew(false);
@@ -253,6 +272,40 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
             </div>
           )}
 
+          {mode === 'buy' && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Alım Türü</label>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[
+                  { id: 'normal', label: 'Normal' },
+                  { id: 'bedelsiz', label: 'Bedelsiz' },
+                  { id: 'bedelli', label: 'Bedelli' },
+                  { id: 'halka_arz', label: 'Halka Arz' },
+                  { id: 'temettu', label: 'Temettü' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      const next = opt.id as BuyType;
+                      setBuyType(next);
+                      if (next === 'bedelsiz') setPrice('0');
+                      else if (next === 'bedelli' && (!price || price === '0')) setPrice('1');
+                      else if (price === '0') setPrice('');
+                    }}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold border transition-all ${
+                      buyType === opt.id
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-4">
             {/* Quantity */}
             <div>
@@ -280,10 +333,13 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">₺</span>
                 <input 
                   type="number"
-                  min="0.01"
+                  min={mode === 'buy' && buyType === 'bedelsiz' ? '0' : '0.01'}
                   step="0.01"
                   placeholder="0.00"
-                  className="w-full pl-8 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  readOnly={mode === 'buy' && buyType === 'bedelsiz'}
+                  className={`w-full pl-8 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none ${
+                    mode === 'buy' && buyType === 'bedelsiz' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
+                  }`}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                 />

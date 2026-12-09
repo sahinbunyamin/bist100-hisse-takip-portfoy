@@ -5,6 +5,8 @@ export interface Stock {
   sector: string;
 }
 
+export type BuyType = 'normal' | 'bedelsiz' | 'bedelli' | 'halka_arz' | 'temettu';
+
 export interface Transaction {
   id: string;
   stockCode: string;
@@ -13,7 +15,36 @@ export interface Transaction {
   quantity: number; // The current remaining amount
   price: number;
   date: string;
-  totalValue: number; // Calculated based on current quantity * price (current value held) or original cost? Usually current value held.
+  totalValue: number; // Calculated based on current quantity * price
+  buyType?: BuyType;
+  goldPrice?: number; // Alım tarihindeki gram altın TL fiyatı
+  goldGrams?: number; // İlk alım tutarının gram altın karşılığı
+  remainingGoldGrams?: number; // Kalan lota orantılı gram altın karşılığı
+  usdPrice?: number; // Alım tarihindeki USD/TL kuru
+  usdAmount?: number; // İlk alım tutarının USD karşılığı
+  remainingUsdAmount?: number; // Kalan lota orantılı USD karşılığı
+}
+
+export interface FxRates {
+  usdTry: number;
+  gramGoldTry: number;
+}
+
+export interface StockSplitEvent {
+  date: string;
+  numerator: number;
+  denominator: number;
+  ratio: number;
+  splitRatio: string;
+  percent: number;
+}
+
+export interface WatchlistItem {
+  code: string;
+  name: string;
+  targetPrice?: number;
+  note?: string;
+  addedAt: string;
 }
 
 export interface SellTransaction {
@@ -23,6 +54,7 @@ export interface SellTransaction {
   price: number;
   date: string;
   totalValue: number;
+  profitLoss?: number;
 }
 
 export interface PortfolioSummary {

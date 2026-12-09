@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { TrendingUp, TrendingDown, PieChart as PieIcon, FileSpreadsheet, BarChart3, Search } from 'lucide-react';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts';
-import { Transaction, SellTransaction } from '../types';
+import { Transaction, SellTransaction, FxRates } from '../types';
 import PasteImportModal from './PasteImportModal';
 import StockDetailView from './StockDetailView';
 
@@ -10,13 +10,16 @@ interface PortfolioSummaryPageProps {
   transactions: Transaction[];
   sellHistory: SellTransaction[]; 
   marketPrices: Record<string, number>;
+  fxRates?: FxRates;
+  onFxChange?: (fx: FxRates) => void;
   onPriceChange: (stockCode: string, price: number) => void;
   onBulkPriceChange: (prices: Record<string, number>) => void;
+  onAddTransaction?: (transaction: Transaction) => void;
 }
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#6366f1', '#14b8a6', '#f43f5e'];
 
-const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transactions, sellHistory, marketPrices, onPriceChange, onBulkPriceChange }) => {
+const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transactions, sellHistory, marketPrices, fxRates = { usdTry: 35.0, gramGoldTry: 3000.0 }, onFxChange, onPriceChange, onBulkPriceChange, onAddTransaction }) => {
   const [isPriceImportOpen, setIsPriceImportOpen] = useState(false);
   const [selectedStock, setSelectedStock] = useState<string | null>(null);
 
@@ -28,6 +31,8 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
       name: string;
       totalQty: number;
       totalCost: number;
+      goldGrams: number;
+      usdAmount: number;
     }> = {};
 
     transactions.filter(t => t.quantity > 0).forEach(t => {
@@ -36,11 +41,18 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
           code: t.stockCode,
           name: t.stockName,
           totalQty: 0,
-          totalCost: 0
+          totalCost: 0,
+          goldGrams: 0,
+          usdAmount: 0
         };
       }
       grouped[t.stockCode].totalQty += t.quantity;
       grouped[t.stockCode].totalCost += (t.quantity * t.price);
+      const ratio = t.originalQuantity > 0 ? (t.quantity / t.originalQuantity) : 0;
+      const remGold = t.remainingGoldGrams !== undefined ? t.remainingGoldGrams : ((t.goldGrams || 0) * ratio);
+      const remUsd = t.remainingUsdAmount !== undefined ? t.remainingUsdAmount : ((t.usdAmount || 0) * ratio);
+      grouped[t.stockCode].goldGrams += remGold;
+      grouped[t.stockCode].usdAmount += remUsd;
     });
 
     const list = Object.values(grouped);
@@ -57,6 +69,10 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
       const profitLossAmount = marketValue - item.totalCost;
       const profitLossPercent = item.totalCost > 0 ? (profitLossAmount / item.totalCost) * 100 : 0;
       const portfolioPercent = totalMarketValue > 0 ? (marketValue / totalMarketValue) * 100 : 0;
+      const auEquivalentValue = item.goldGrams * fxRates.gramGoldTry;
+      const usdEquivalentValue = item.usdAmount * fxRates.usdTry;
+      const vsAuDiff = marketValue - auEquivalentValue;
+      const vsUsdDiff = marketValue - usdEquivalentValue;
 
       return {
         ...item,
@@ -65,14 +81,25 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
         avgCost,
         profitLossAmount,
         profitLossPercent,
-        portfolioPercent
+        portfolioPercent,
+        auEquivalentValue,
+        usdEquivalentValue,
+        vsAuDiff,
+        vsUsdDiff
       };
     }).sort((a, b) => b.portfolioPercent - a.portfolioPercent);
 
-  }, [transactions, marketPrices]);
+  }, [transactions, marketPrices, fxRates]);
 
   const totalProfitLoss = summaryData.reduce((sum, item) => sum + item.profitLossAmount, 0);
   const totalCost = summaryData.reduce((sum, item) => sum + item.totalCost, 0);
+  const totalMarketValue = summaryData.reduce((sum, item) => sum + item.marketValue, 0);
+  const totalGoldGrams = summaryData.reduce((sum, item) => sum + item.goldGrams, 0);
+  const totalUsdAmount = summaryData.reduce((sum, item) => sum + item.usdAmount, 0);
+  const totalAuValue = totalGoldGrams * fxRates.gramGoldTry;
+  const totalUsdValue = totalUsdAmount * fxRates.usdTry;
+  const totalVsAu = totalMarketValue - totalAuValue;
+  const totalVsUsd = totalMarketValue - totalUsdValue;
   const totalPLPercent = totalCost > 0 ? (totalProfitLoss / totalCost) * 100 : 0;
 
   const CustomPieTooltip = ({ active, payload }: any) => {
@@ -115,6 +142,7 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
         transactions={transactions}
         sellHistory={sellHistory}
         onBack={() => setSelectedStock(null)}
+        onAddTransaction={onAddTransaction}
       />
     );
   }
@@ -155,6 +183,73 @@ const PortfolioSummaryPage: React.FC<PortfolioSummaryPageProps> = ({ transaction
            <p className="text-xs text-slate-400">Portföyün %{summaryData.length > 0 ? summaryData[0].portfolioPercent.toFixed(1) : '0'} kısmı</p>
         </div>
       </div>
+
+      {/* AU (Gold) & USD Benchmark Comparison */}
+      {totalGoldGrams > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="bg-white p-5 rounded-xl border border-amber-200 shadow-sm flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-700">Altın (AU) Karşılaştırması</span>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <span>Gr Altın:</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={fxRates.gramGoldTry}
+                  onChange={(e) => onFxChange && onFxChange({ ...fxRates, gramGoldTry: parseFloat(e.target.value) || 0 })}
+                  className="w-24 px-2 py-0.5 border border-slate-300 rounded text-right font-mono text-xs"
+                />
+                <span>TL</span>
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <div>
+                <p className="text-xs text-slate-500">Kalan {totalGoldGrams.toFixed(2)} gr Altın Bugünkü Değeri</p>
+                <p className="text-lg font-bold text-slate-800">
+                  {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(totalAuValue)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-500">Hisse vs Altın Farkı</p>
+                <p className={`text-base font-bold ${totalVsAu >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {totalVsAu >= 0 ? '+' : '-'}{new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(Math.abs(totalVsAu))}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white p-5 rounded-xl border border-emerald-200 shadow-sm flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Dolar (USD) Karşılaştırması</span>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                <span>USD/TL:</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={fxRates.usdTry}
+                  onChange={(e) => onFxChange && onFxChange({ ...fxRates, usdTry: parseFloat(e.target.value) || 0 })}
+                  className="w-20 px-2 py-0.5 border border-slate-300 rounded text-right font-mono text-xs"
+                />
+                <span>TL</span>
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <div>
+                <p className="text-xs text-slate-500">Kalan ${totalUsdAmount.toFixed(2)} Bugünkü Değeri</p>
+                <p className="text-lg font-bold text-slate-800">
+                  {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(totalUsdValue)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-slate-500">Hisse vs Dolar Farkı</p>
+                <p className={`text-base font-bold ${totalVsUsd >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                  {totalVsUsd >= 0 ? '+' : '-'}{new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(Math.abs(totalVsUsd))}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* CHARTS SECTION */}
       {summaryData.length > 0 && summaryData.some(item => item.currentPrice > 0) ? (

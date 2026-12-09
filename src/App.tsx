@@ -1,26 +1,54 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { LayoutDashboard, Wallet, Info, Download, Upload, FileJson, ClipboardList, PieChart, List, MinusCircle, PlusCircle, RefreshCw, Database, Sun, Moon } from 'lucide-react';
+import { LayoutDashboard, Wallet, Info, Download, Upload, FileJson, ClipboardList, PieChart, List, MinusCircle, PlusCircle, RefreshCw, Database, Sun, Moon, Eye } from 'lucide-react';
 import AddTransaction from './components/AddTransaction';
 import PortfolioTable from './components/PortfolioTable';
 import GeminiAnalysis from './components/GeminiAnalysis';
 import PasteImportModal from './components/PasteImportModal';
 import PortfolioSummaryPage from './components/PortfolioSummaryPage';
-import { Transaction, SellTransaction, Stock } from './types';
+import WatchlistPage from './components/WatchlistPage';
+import { Transaction, SellTransaction, Stock, FxRates, WatchlistItem } from './types';
 import { BIST_STOCKS } from './data/stocks';
 
+const readJsonStorage = <T,>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+};
+
 const App: React.FC = () => {
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [sellHistory, setSellHistory] = useState<SellTransaction[]>([]);
-  
+  const [transactions, setTransactions] = useState<Transaction[]>(() => {
+    const parsed = readJsonStorage<any[]>('portfolio_transactions', []);
+    return Array.isArray(parsed)
+      ? parsed.map((t: any) => ({
+          ...t,
+          originalQuantity: t.originalQuantity !== undefined ? t.originalQuantity : t.quantity,
+        }))
+      : [];
+  });
+  const [sellHistory, setSellHistory] = useState<SellTransaction[]>(() =>
+    readJsonStorage<SellTransaction[]>('portfolio_sell_history', [])
+  );
+
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [pasteModalMode, setPasteModalMode] = useState<'transaction' | 'sell-transaction'>('transaction');
-  
-  const [currentView, setCurrentView] = useState<'transactions' | 'summary'>('transactions');
-  
+
+  const [currentView, setCurrentView] = useState<'transactions' | 'summary' | 'watchlist'>('transactions');
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>(() =>
+    readJsonStorage<WatchlistItem[]>('portfolio_watchlist', [])
+  );
+  const hasLoadedWatchlistRef = useRef(false);
+  const [prefillBuy, setPrefillBuy] = useState<{ stockCode: string; price?: number } | null>(null);
+
   // Custom Stocks State
-  const [customStocks, setCustomStocks] = useState<Stock[]>([]);
-  
+  const [customStocks, setCustomStocks] = useState<Stock[]>(() =>
+    readJsonStorage<Stock[]>('portfolio_custom_stocks', [])
+  );
+
   // Theme state ('dark' | 'light') - defaults to dark for eye comfort
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('bist_theme');
@@ -33,9 +61,15 @@ const App: React.FC = () => {
   }, [theme]);
 
   // State for storing manually or automatically fetched market prices { "THYAO": 250.50 }
-  const [marketPrices, setMarketPrices] = useState<Record<string, number>>({});
+  const [marketPrices, setMarketPrices] = useState<Record<string, number>>(() =>
+    readJsonStorage<Record<string, number>>('portfolio_market_prices', {})
+  );
+  const [fxRates, setFxRates] = useState<FxRates>(() =>
+    readJsonStorage<FxRates>('portfolio_fx_rates', { usdTry: 35.0, gramGoldTry: 3000.0 })
+  );
   const [isFetchingPrices, setIsFetchingPrices] = useState(false);
   const [priceFetchStatus, setPriceFetchStatus] = useState<string | null>(null);
+  const hasLoadedDiskRef = useRef(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -64,7 +98,19 @@ const App: React.FC = () => {
       });
       setMarketPrices(nextPrices);
       localStorage.setItem('portfolio_market_prices', JSON.stringify(nextPrices));
-      setPriceFetchStatus(`${updatedCount} hissenin güncel BIST fiyatı yenilendi.`);
+
+      let fxMsg = '';
+      if (json.fx && (json.fx.usdTry || json.fx.gramGoldTry)) {
+        const nextFx: FxRates = {
+          usdTry: json.fx.usdTry || fxRates.usdTry,
+          gramGoldTry: json.fx.gramGoldTry || fxRates.gramGoldTry,
+        };
+        setFxRates(nextFx);
+        localStorage.setItem('portfolio_fx_rates', JSON.stringify(nextFx));
+        fxMsg = ` | USD: ${nextFx.usdTry.toFixed(2)} TL, Gram Altın: ${nextFx.gramGoldTry.toFixed(0)} TL`;
+      }
+
+      setPriceFetchStatus(`${updatedCount} hissenin güncel BIST fiyatı yenilendi.${fxMsg}`);
     } catch (e) {
       setPriceFetchStatus('Canlı fiyat servisine bağlanılamadı (npm run dev / preview gerekli).');
     } finally {
@@ -98,66 +144,131 @@ const App: React.FC = () => {
     }
   };
   
-  // Load transactions from local storage
+  // On startup, sync from local disk backup (data/portfolio.json) if localStorage is empty or outdated
   useEffect(() => {
-    const saved = localStorage.getItem('portfolio_transactions');
-    if (saved) {
+    const hydrateFromDisk = async () => {
       try {
-        const parsed = JSON.parse(saved);
-        const migrated = parsed.map((t: any) => ({
-          ...t,
-          originalQuantity: t.originalQuantity !== undefined ? t.originalQuantity : t.quantity
-        }));
-        setTransactions(migrated);
-      } catch (e) {
-        console.error("Failed to load history");
+        const res = await fetch('/api/portfolio');
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && json.exists && json.data && Array.isArray(json.data.transactions)) {
+            const d = json.data;
+            const localIsEmpty = transactions.length === 0 && sellHistory.length === 0;
+            const diskHasMore = d.transactions.length > transactions.length || (d.sellHistory || []).length > sellHistory.length;
+            if (localIsEmpty || diskHasMore) {
+              setTransactions(d.transactions);
+              setSellHistory(d.sellHistory || []);
+              if (d.customStocks) setCustomStocks(d.customStocks);
+              if (d.marketPrices) setMarketPrices(d.marketPrices);
+              if (d.fxRates) setFxRates(d.fxRates);
+              if (d.historicalData) {
+                Object.entries(d.historicalData).forEach(([sc, hData]) => {
+                  localStorage.setItem(`history_prices_${sc}`, JSON.stringify(hData));
+                });
+              }
+            }
+          }
+        }
+      } catch {
+        // Disk backup optional (e.g. static hosting)
+      } finally {
+        hasLoadedDiskRef.current = true;
       }
-    }
 
-    const savedSales = localStorage.getItem('portfolio_sell_history');
-    if (savedSales) {
+      // Refresh live USD/TRY & Gram Gold (TRY) from Yahoo Finance on startup
       try {
-        setSellHistory(JSON.parse(savedSales));
-      } catch (e) { console.error("Failed to load sales history"); }
-    }
-
-    const savedCustomStocks = localStorage.getItem('portfolio_custom_stocks');
-    if (savedCustomStocks) {
-      try {
-        setCustomStocks(JSON.parse(savedCustomStocks));
-      } catch (e) { console.error("Failed to load custom stocks"); }
-    }
+        const fxRes = await fetch('/api/bist-prices?fxOnly=1');
+        if (fxRes.ok) {
+          const fxJson = await fxRes.json();
+          if (fxJson.ok && fxJson.fx && (fxJson.fx.usdTry || fxJson.fx.gramGoldTry)) {
+            setFxRates(prev => {
+              const nextUsd = fxJson.fx.usdTry || prev.usdTry;
+              const nextGold = fxJson.fx.gramGoldTry || prev.gramGoldTry;
+              if (nextUsd === prev.usdTry && nextGold === prev.gramGoldTry) return prev;
+              return { usdTry: nextUsd, gramGoldTry: nextGold };
+            });
+          }
+        }
+      } catch {
+        // Optional live FX fetch on startup
+      }
+    };
+    hydrateFromDisk();
   }, []);
 
-  // Load market prices from local storage
+  // Load & sync Watchlist (data/watchlist.json)
   useEffect(() => {
-    const savedPrices = localStorage.getItem('portfolio_market_prices');
-    if (savedPrices) {
+    const loadWatchlist = async () => {
       try {
-        setMarketPrices(JSON.parse(savedPrices));
-      } catch (e) { console.error("Failed to load prices"); }
-    }
+        const res = await fetch('/api/watchlist');
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && json.exists && Array.isArray(json.items)) {
+            if (json.items.length > 0 || watchlist.length === 0) {
+              setWatchlist(json.items);
+            }
+          }
+        }
+      } catch {
+      } finally {
+        hasLoadedWatchlistRef.current = true;
+      }
+    };
+    loadWatchlist();
   }, []);
 
-  // Save transactions
+  useEffect(() => {
+    localStorage.setItem('portfolio_watchlist', JSON.stringify(watchlist));
+    if (!hasLoadedWatchlistRef.current) return;
+    const timer = setTimeout(() => {
+      fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: watchlist }),
+      }).catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [watchlist]);
+
+  // Save to localStorage + local disk JSON (data/portfolio.json)
   useEffect(() => {
     localStorage.setItem('portfolio_transactions', JSON.stringify(transactions));
-  }, [transactions]);
-
-  // Save sell history
-  useEffect(() => {
     localStorage.setItem('portfolio_sell_history', JSON.stringify(sellHistory));
-  }, [sellHistory]);
-
-  // Save market prices
-  useEffect(() => {
     localStorage.setItem('portfolio_market_prices', JSON.stringify(marketPrices));
-  }, [marketPrices]);
-
-  // Save custom stocks
-  useEffect(() => {
+    localStorage.setItem('portfolio_fx_rates', JSON.stringify(fxRates));
     localStorage.setItem('portfolio_custom_stocks', JSON.stringify(customStocks));
-  }, [customStocks]);
+
+    if (!hasLoadedDiskRef.current) return;
+
+    const timer = setTimeout(() => {
+      const historicalData: Record<string, any> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('history_prices_')) {
+          const stockCode = key.replace('history_prices_', '');
+          try {
+            historicalData[stockCode] = JSON.parse(localStorage.getItem(key) || '[]');
+          } catch {}
+        }
+      }
+      fetch('/api/portfolio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          version: '2.2-excel-sync',
+          date: new Date().toISOString(),
+          transactions,
+          sellHistory,
+          customStocks,
+          marketPrices,
+          fxRates,
+          historicalData,
+        }),
+      }).catch(() => {});
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [transactions, sellHistory, marketPrices, fxRates, customStocks]);
 
   const handlePriceChange = (stockCode: string, price: number) => {
     setMarketPrices(prev => ({
@@ -310,38 +421,62 @@ const App: React.FC = () => {
     alert(`${processedCount} adet satış işlemi aktarıldı ve portföyden düşüldü.`);
   };
 
-  const exportData = () => {
-    // 1. Gather Historical Data from LocalStorage (Chart Data)
-    const historicalData: Record<string, any> = {};
+  const exportData = async () => {
+    const localHistorical: Record<string, any> = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key && key.startsWith('history_prices_')) {
         const stockCode = key.replace('history_prices_', '');
         try {
-          historicalData[stockCode] = JSON.parse(localStorage.getItem(key) || '[]');
-        } catch (e) { console.error(`Error exporting history for ${stockCode}`); }
+          localHistorical[stockCode] = JSON.parse(localStorage.getItem(key) || '[]');
+        } catch { }
       }
     }
 
-    const exportObj = {
-      version: "2.0",
+    let exportObj: any = {
+      version: '3.0-full',
       date: new Date().toISOString(),
       transactions,
       sellHistory,
       customStocks,
       marketPrices,
-      historicalData // Including chart data in the backup
+      fxRates,
+      watchlist,
+      historicalData: localHistorical,
     };
 
+    try {
+      const res = await fetch('/api/full-backup');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.ok && json.backup) {
+          exportObj = {
+            ...json.backup,
+            transactions,
+            sellHistory,
+            customStocks,
+            marketPrices,
+            fxRates,
+            watchlist,
+            historicalData: { ...(json.backup.historicalData || {}), ...localHistorical },
+          };
+        }
+      }
+    } catch { }
+
     const dataStr = JSON.stringify(exportObj, null, 2);
-    const blob = new Blob([dataStr], { type: "application/json" });
+    const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `BIST_Portfoy_Yedek_${new Date().toISOString().split('T')[0]}.json`;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+    link.download = `BIST_Tam_Yedek_${stamp}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const triggerImport = () => fileInputRef.current?.click();
@@ -350,50 +485,99 @@ const App: React.FC = () => {
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const content = e.target?.result as string;
         const parsedData = JSON.parse(content);
-        
-        if(window.confirm("Mevcut veriler silinip yedek dosyasındaki veriler yüklenecek. İşlem sonrasında sayfa yenilenerek veriler güncellenecektir. Onaylıyor musunuz?")) {
-           // Support for old array format (Legacy Backup)
-           if (Array.isArray(parsedData)) {
-              const migrated = parsedData.map((t: any) => ({
-                 ...t,
-                 originalQuantity: t.originalQuantity !== undefined ? t.originalQuantity : t.quantity
-              }));
-              setTransactions(migrated);
-              setSellHistory([]);
-              localStorage.setItem('portfolio_transactions', JSON.stringify(migrated));
-           } 
-           // Support for new object format (Full Backup)
-           else if (parsedData.transactions) {
-              // 1. Restore State Variables
-              setTransactions(parsedData.transactions);
-              setSellHistory(parsedData.sellHistory || []);
-              if (parsedData.customStocks) setCustomStocks(parsedData.customStocks);
-              if (parsedData.marketPrices) setMarketPrices(parsedData.marketPrices);
 
-              // 2. Persist to LocalStorage manually immediately
-              localStorage.setItem('portfolio_transactions', JSON.stringify(parsedData.transactions));
-              localStorage.setItem('portfolio_sell_history', JSON.stringify(parsedData.sellHistory || []));
-              localStorage.setItem('portfolio_custom_stocks', JSON.stringify(parsedData.customStocks || []));
-              localStorage.setItem('portfolio_market_prices', JSON.stringify(parsedData.marketPrices || {}));
-
-              // 3. Restore Historical Chart Data
-              if (parsedData.historicalData) {
-                Object.entries(parsedData.historicalData).forEach(([stockCode, data]) => {
-                  localStorage.setItem(`history_prices_${stockCode}`, JSON.stringify(data));
-                });
-              }
-           }
-           
-           alert("Yedek başarıyla yüklendi. Sayfa yenileniyor...");
-           window.location.reload();
+        if (!window.confirm("Mevcut veriler silinip yedek dosyasındaki veriler yüklenecek. Onaylıyor musunuz?")) {
+          return;
         }
-      } catch (error) { 
+
+        // 1. Eski Dizi Formatı (Legacy Portfolio Array)
+        if (Array.isArray(parsedData)) {
+          if (parsedData.length > 0 && parsedData[0].stockCode) {
+            const migrated = parsedData.map((t: any) => ({
+              ...t,
+              originalQuantity: t.originalQuantity !== undefined ? t.originalQuantity : t.quantity,
+            }));
+            setTransactions(migrated);
+            setSellHistory([]);
+            localStorage.setItem('portfolio_transactions', JSON.stringify(migrated));
+            localStorage.setItem('portfolio_sell_history', JSON.stringify([]));
+            setPriceFetchStatus(`Eski format yedekten ${migrated.length} işlem başarıyla geri yüklendi.`);
+          } else {
+            alert("Seçilen JSON dosyası portföy işlemleri içermiyor (tek hisse tarihçe dosyasıysa Hisse Detay ekranından yükleyin).");
+          }
+          return;
+        }
+
+        // 2. Tam Yedek Formatı (v2.0 & v3.0-full)
+        if (parsedData && Array.isArray(parsedData.transactions)) {
+          const nextTx = parsedData.transactions.map((t: any) => ({
+            ...t,
+            originalQuantity: t.originalQuantity !== undefined ? t.originalQuantity : t.quantity,
+          }));
+          const nextSales = parsedData.sellHistory || [];
+          const nextCustom = parsedData.customStocks || [];
+          const nextPrices = parsedData.marketPrices || {};
+          const nextFx = parsedData.fxRates || fxRates;
+          const nextWatchlist = Array.isArray(parsedData.watchlist) ? parsedData.watchlist : watchlist;
+
+          setTransactions(nextTx);
+          setSellHistory(nextSales);
+          setCustomStocks(nextCustom);
+          setMarketPrices(nextPrices);
+          setFxRates(nextFx);
+          if (Array.isArray(parsedData.watchlist)) {
+            setWatchlist(nextWatchlist);
+            localStorage.setItem('portfolio_watchlist', JSON.stringify(nextWatchlist));
+          }
+
+          localStorage.setItem('portfolio_transactions', JSON.stringify(nextTx));
+          localStorage.setItem('portfolio_sell_history', JSON.stringify(nextSales));
+          localStorage.setItem('portfolio_custom_stocks', JSON.stringify(nextCustom));
+          localStorage.setItem('portfolio_market_prices', JSON.stringify(nextPrices));
+          localStorage.setItem('portfolio_fx_rates', JSON.stringify(nextFx));
+
+          if (parsedData.historicalData) {
+            Object.entries(parsedData.historicalData).forEach(([stockCode, data]) => {
+              localStorage.setItem(`history_prices_${stockCode}`, JSON.stringify(data));
+            });
+          }
+
+          if (parsedData.splits && typeof parsedData.splits === 'object') {
+            Object.entries(parsedData.splits).forEach(([sc, sp]) => {
+              localStorage.setItem(`splits_${sc}`, JSON.stringify(sp));
+            });
+          }
+
+          try {
+            await fetch('/api/full-backup', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...parsedData,
+                transactions: nextTx,
+                sellHistory: nextSales,
+                customStocks: nextCustom,
+                marketPrices: nextPrices,
+                fxRates: nextFx,
+                watchlist: nextWatchlist,
+              }),
+            });
+          } catch { }
+
+          setPriceFetchStatus(
+            `Tam yedek başarıyla geri yüklendi: ${nextTx.length} alış, ${nextSales.length} satış` +
+            (Array.isArray(parsedData.watchlist) ? `, ${nextWatchlist.length} takip hissesi.` : '.')
+          );
+        } else {
+          alert("Yedek dosyası tanınan bir portföy formatında değil.");
+        }
+      } catch (error) {
         console.error(error);
-        alert("Dosya okunamadı veya format hatalı."); 
+        alert("Dosya okunamadı veya format hatalı.");
       }
     };
     reader.readAsText(file);
@@ -558,6 +742,19 @@ const App: React.FC = () => {
                >
                  <PieChart className="w-4 h-4" /> Özet Tablo
                </button>
+               <button 
+                 onClick={() => setCurrentView('watchlist')}
+                 className={`w-full flex items-center justify-between px-4 py-3 text-sm font-semibold transition-colors ${
+                   currentView === 'watchlist' ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600' : 'text-slate-600 hover:bg-slate-50'
+                 }`}
+               >
+                 <span className="flex items-center gap-3"><Eye className="w-4 h-4" /> Takip Listem</span>
+                 {watchlist.length > 0 && (
+                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                     {watchlist.length}
+                   </span>
+                 )}
+               </button>
             </div>
 
             {/* Portfolio Card */}
@@ -588,9 +785,27 @@ const App: React.FC = () => {
                 {/* 4. Portföy değeri */}
                 <div>
                   <span className="text-indigo-200 text-xs block mb-1 font-medium">Portföy değeri</span>
-                  <span className="font-bold text-2xl tracking-tight text-white">
+                  <span className="font-bold text-2xl tracking-tight text-white block">
                     {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(totalPortfolioValue)}
                   </span>
+                  <div className="mt-2.5 pt-2.5 border-t border-indigo-500/40 space-y-1.5 text-xs">
+                    <div className="flex justify-between items-center text-indigo-100">
+                      <span className="text-indigo-200">
+                        USD <span className="opacity-70 text-[10px]">({fxRates.usdTry.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ₺)</span>
+                      </span>
+                      <span className="font-semibold">
+                        ${(fxRates.usdTry > 0 ? totalPortfolioValue / fxRates.usdTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-indigo-100">
+                      <span className="text-indigo-200">
+                        Altın (AU) <span className="opacity-70 text-[10px]">({fxRates.gramGoldTry.toLocaleString('tr-TR', { maximumFractionDigits: 0 })} ₺/gr)</span>
+                      </span>
+                      <span className="font-semibold text-amber-200">
+                        {(fxRates.gramGoldTry > 0 ? totalPortfolioValue / fxRates.gramGoldTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} gr
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
               </div>
@@ -618,6 +833,8 @@ const App: React.FC = () => {
                   currentTransactions={transactions}
                   allStocks={allStocks}
                   onDefineStock={handleDefineStock}
+                  prefill={prefillBuy}
+                  onPrefillConsumed={() => setPrefillBuy(null)}
                 />
                 <PortfolioTable 
                   transactions={sortedTransactions} 
@@ -627,13 +844,33 @@ const App: React.FC = () => {
                 />
                 <GeminiAnalysis transactions={sortedTransactions} />
               </>
+            ) : currentView === 'watchlist' ? (
+              <WatchlistPage
+                items={watchlist}
+                allStocks={allStocks}
+                transactions={transactions}
+                marketPrices={marketPrices}
+                onAdd={(item) => setWatchlist(prev => [item, ...prev])}
+                onUpdate={(code, patch) =>
+                  setWatchlist(prev => prev.map(w => (w.code === code ? { ...w, ...patch } : w)))
+                }
+                onRemove={(code) => setWatchlist(prev => prev.filter(w => w.code !== code))}
+                onBulkPriceChange={handleBulkPriceChange}
+                onBuyFromWatchlist={(stockCode, price) => {
+                  setPrefillBuy({ stockCode, price });
+                  setCurrentView('transactions');
+                }}
+              />
             ) : (
               <PortfolioSummaryPage 
                 transactions={transactions} 
                 sellHistory={sellHistory}
                 marketPrices={marketPrices}
+                fxRates={fxRates}
+                onFxChange={setFxRates}
                 onPriceChange={handlePriceChange}
                 onBulkPriceChange={handleBulkPriceChange}
+                onAddTransaction={handleAddTransaction}
               />
             )}
 
