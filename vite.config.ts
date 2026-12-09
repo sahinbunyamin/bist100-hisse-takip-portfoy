@@ -349,6 +349,40 @@ function bistLocalApiPlugin(): Plugin {
       }
     });
 
+    // 2.95 Portföy Performans Endeksi İçin Önbellekli Hisse Tarihçelerini Toplu Okuma (Anlık, sıfır ağ isteği)
+    middlewares.use('/api/portfolio-histories', async (req: any, res: any) => {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      try {
+        const url = new URL(req.url || '', 'http://localhost');
+        const symbols = (url.searchParams.get('symbols') || '')
+          .split(',')
+          .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
+          .filter(Boolean);
+
+        const histories: Record<string, { date: string; price: number }[]> = {};
+        const missing: string[] = [];
+
+        for (const sym of symbols) {
+          const watchFile = path.join(watchHistDir, `${sym}.json`);
+          const monthlyFile = path.join(histDir, `${sym}.json`);
+          const wData = readJsonSafe(watchFile, []);
+          const mData = readJsonSafe(monthlyFile, []);
+          if (Array.isArray(wData) && wData.length > 0) {
+            histories[sym] = wData;
+          } else if (Array.isArray(mData) && mData.length > 0) {
+            histories[sym] = mData;
+          } else {
+            missing.push(sym);
+          }
+        }
+
+        res.end(JSON.stringify({ ok: true, histories, missing }));
+      } catch (err: any) {
+        res.statusCode = 500;
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Tarihçe okuma hatası' }));
+      }
+    });
+
     // 2.10 Tam Sistem Yedeği (/api/full-backup -> Tüm data/*.json + history/* + watchlist_history/*)
     middlewares.use('/api/full-backup', async (req: any, res: any) => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

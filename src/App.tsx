@@ -43,6 +43,7 @@ const App: React.FC = () => {
   );
   const hasLoadedWatchlistRef = useRef(false);
   const [prefillBuy, setPrefillBuy] = useState<{ stockCode: string; price?: number } | null>(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   // Custom Stocks State
   const [customStocks, setCustomStocks] = useState<Stock[]>(() =>
@@ -368,15 +369,19 @@ const App: React.FC = () => {
   };
 
   const handleRemoveTransaction = (id: string) => {
-    if (window.confirm("Bu alım işlemini silmek istediğinize emin misiniz?")) {
-      setTransactions(prev => prev.filter(t => t.id !== id));
-    }
+    setTransactions(prev => prev.filter(t => t.id !== id));
   };
 
   const handleRemoveSellTransaction = (id: string) => {
-    if (window.confirm("Bu satış kaydını silmek istediğinize emin misiniz? (Not: Bu işlem portföy bakiyesini geri yüklemez, sadece geçmiş kaydını siler.)")) {
-      setSellHistory(prev => prev.filter(t => t.id !== id));
-    }
+    setSellHistory(prev => prev.filter(t => t.id !== id));
+  };
+
+  const handleUpdateTransaction = (updated: Transaction) => {
+    setTransactions(prev => prev.map(t => (t.id === updated.id ? updated : t)));
+  };
+
+  const handleUpdateSellTransaction = (updated: SellTransaction) => {
+    setSellHistory(prev => prev.map(t => (t.id === updated.id ? updated : t)));
   };
 
   const handleBulkImport = (newTransactions: Transaction[]) => {
@@ -597,6 +602,12 @@ const App: React.FC = () => {
     const marketPrice = marketPrices[t.stockCode];
     return sum + (marketPrice ? (t.quantity * marketPrice) : t.totalValue);
   }, 0);
+  const totalPortfolioCost = transactions.reduce((sum, t) => {
+    if (t.quantity === 0) return sum;
+    return sum + (t.quantity * t.price);
+  }, 0);
+  const totalPortfolioPL = totalPortfolioValue - totalPortfolioCost;
+  const totalPortfolioPLPct = totalPortfolioCost > 0 ? (totalPortfolioPL / totalPortfolioCost) * 100 : 0;
 
 
   return (
@@ -611,8 +622,8 @@ const App: React.FC = () => {
 
       {/* Navbar */}
       <nav className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 min-h-16 py-2">
             <div className="flex items-center gap-3">
               <div className="bg-blue-600 p-2 rounded-lg shadow-blue-200 shadow-md">
                 <LayoutDashboard className="w-5 h-5 text-white" />
@@ -623,8 +634,8 @@ const App: React.FC = () => {
               </div>
             </div>
             
-            <div className="flex items-center gap-4">
-              <div className="hidden lg:flex items-center gap-2 mr-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 
                 {/* Buy Import Button */}
                 <button
@@ -712,135 +723,124 @@ const App: React.FC = () => {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {priceFetchStatus && (
-          <div className="mb-4 px-4 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-center justify-between">
+          <div className="px-4 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium flex items-center justify-between">
             <span>{priceFetchStatus}</span>
             <button onClick={() => setPriceFetchStatus(null)} className="text-blue-600 hover:text-blue-900 font-bold ml-4">✕</button>
           </div>
         )}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
-          {/* Left Sidebar */}
-          <div className="lg:col-span-3 space-y-6">
-            
-            {/* Menu Navigation */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-               <button 
-                 onClick={() => setCurrentView('transactions')}
-                 className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold transition-colors ${
-                   currentView === 'transactions' ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600' : 'text-slate-600 hover:bg-slate-50'
-                 }`}
-               >
-                 <List className="w-4 h-4" /> İşlem Listesi
-               </button>
-               <button 
-                 onClick={() => setCurrentView('summary')}
-                 className={`w-full flex items-center gap-3 px-4 py-3 text-sm font-semibold transition-colors ${
-                   currentView === 'summary' ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600' : 'text-slate-600 hover:bg-slate-50'
-                 }`}
-               >
-                 <PieChart className="w-4 h-4" /> Özet Tablo
-               </button>
-               <button 
-                 onClick={() => setCurrentView('watchlist')}
-                 className={`w-full flex items-center justify-between px-4 py-3 text-sm font-semibold transition-colors ${
-                   currentView === 'watchlist' ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600' : 'text-slate-600 hover:bg-slate-50'
-                 }`}
-               >
-                 <span className="flex items-center gap-3"><Eye className="w-4 h-4" /> Takip Listem</span>
-                 {watchlist.length > 0 && (
-                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold">
-                     {watchlist.length}
-                   </span>
-                 )}
-               </button>
-            </div>
 
-            {/* Portfolio Card */}
-            <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-2xl p-6 text-white shadow-xl shadow-indigo-200">
-              <h3 className="font-semibold text-indigo-100 mb-6 flex items-center gap-2">
-                <Wallet className="w-5 h-5" /> Portföy Özeti
-              </h3>
-              <div className="space-y-4">
-                
-                {/* 1. Portföydeki hisse adedi */}
-                <div className="flex justify-between items-center border-b border-indigo-500/50 pb-3">
-                  <span className="text-indigo-200 text-xs font-medium">Portföydeki hisse adedi</span>
-                  <span className="font-bold text-lg">{uniqueActiveStocksCount}</span>
-                </div>
-
-                {/* 2. İşlem adedi - alış/satış */}
-                <div className="flex justify-between items-center border-b border-indigo-500/50 pb-3">
-                  <span className="text-indigo-200 text-xs font-medium">İşlem (Alış / Satış)</span>
-                  <span className="font-bold text-lg">{buyCount} <span className="text-indigo-400">/</span> {sellCount}</span>
-                </div>
-
-                {/* 3. Toplam lot adedi */}
-                <div className="flex justify-between items-center border-b border-indigo-500/50 pb-3">
-                  <span className="text-indigo-200 text-xs font-medium">Toplam lot adedi</span>
-                  <span className="font-bold text-lg">{totalLots.toLocaleString('tr-TR')}</span>
-                </div>
-
-                {/* 4. Portföy değeri */}
-                <div>
-                  <span className="text-indigo-200 text-xs block mb-1 font-medium">Portföy değeri</span>
-                  <span className="font-bold text-2xl tracking-tight text-white block">
-                    {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(totalPortfolioValue)}
+        {/* Top Navigation Tabs + Portfolio KPI Strip (Full-width responsive) */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto bg-white rounded-xl p-1 border border-slate-200 shadow-sm gap-1">
+              <button 
+                onClick={() => setCurrentView('transactions')}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                  currentView === 'transactions' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <List className="w-4 h-4 shrink-0" />
+                <span className="truncate">İşlem Listesi</span>
+              </button>
+              <button 
+                onClick={() => setCurrentView('summary')}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                  currentView === 'summary' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <PieChart className="w-4 h-4 shrink-0" />
+                <span className="truncate">Özet Tablo</span>
+              </button>
+              <button 
+                onClick={() => setCurrentView('watchlist')}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
+                  currentView === 'watchlist' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Eye className="w-4 h-4 shrink-0" />
+                <span className="truncate">Takip Listem</span>
+                {watchlist.length > 0 && (
+                  <span className={`text-[11px] px-1.5 py-0.5 rounded-full font-bold ${
+                    currentView === 'watchlist' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+                  }`}>
+                    {watchlist.length}
                   </span>
-                  <div className="mt-2.5 pt-2.5 border-t border-indigo-500/40 space-y-1.5 text-xs">
-                    <div className="flex justify-between items-center text-indigo-100">
-                      <span className="text-indigo-200">
-                        USD <span className="opacity-70 text-[10px]">({fxRates.usdTry.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ₺)</span>
-                      </span>
-                      <span className="font-semibold">
-                        ${(fxRates.usdTry > 0 ? totalPortfolioValue / fxRates.usdTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-indigo-100">
-                      <span className="text-indigo-200">
-                        Altın (AU) <span className="opacity-70 text-[10px]">({fxRates.gramGoldTry.toLocaleString('tr-TR', { maximumFractionDigits: 0 })} ₺/gr)</span>
-                      </span>
-                      <span className="font-semibold text-amber-200">
-                        {(fxRates.gramGoldTry > 0 ? totalPortfolioValue / fxRates.gramGoldTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} gr
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
+                )}
+              </button>
             </div>
 
-            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 flex gap-3 shadow-sm">
-              <FileJson className="w-5 h-5 flex-shrink-0 text-blue-600 mt-0.5" />
-              <div className="text-xs text-blue-800">
-                <p className="font-semibold mb-1">Veri Güvenliği</p>
-                <p className="opacity-90 leading-relaxed">
-                  Veriler tarayıcıdadır. Fiyatları özet sayfasında güncelleyerek anlık değerleri görebilirsiniz.
-                </p>
-              </div>
+            <div className="hidden xl:flex items-center gap-2 text-xs text-slate-500">
+              <FileJson className="w-4 h-4 text-blue-500" />
+              <span>Veriler yerel JSON dosyalarında saklanır; canlı fiyatlar Yahoo Finance üzerinden çekilir.</span>
             </div>
           </div>
 
-          {/* Main Content Area */}
-          <div className="lg:col-span-9 space-y-8">
+          {/* Horizontal Portfolio Summary KPI Bar (Compact Smart Widths) */}
+          <div className="bg-white dark:bg-slate-900 rounded-xl px-4 py-2.5 sm:py-3 border border-slate-200 dark:border-slate-700/80 shadow-sm">
+            <div className="grid grid-cols-2 md:grid-cols-6 xl:grid-cols-12 gap-3 items-center">
+              <div className="md:col-span-1 xl:col-span-1 xl:border-r xl:border-slate-200 dark:xl:border-slate-700/70 xl:pr-2">
+                <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium block truncate">Hisse</span>
+                <span className="font-bold text-lg text-slate-900 dark:text-white">{uniqueActiveStocksCount}</span>
+              </div>
+              <div className="md:col-span-1 xl:col-span-2 xl:border-r xl:border-slate-200 dark:xl:border-slate-700/70 xl:pr-3">
+                <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium block truncate">İşlem (Alış / Satış)</span>
+                <span className="font-bold text-lg text-slate-900 dark:text-white">
+                  {buyCount} <span className="text-slate-400 dark:text-slate-500 font-normal">/</span> {sellCount}
+                </span>
+              </div>
+              <div className="md:col-span-2 xl:col-span-2 xl:border-r xl:border-slate-200 dark:xl:border-slate-700/70 xl:pr-3">
+                <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium block truncate">Toplam Maliyet</span>
+                <span className="font-bold text-base sm:text-lg tracking-tight text-slate-900 dark:text-white">
+                  {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(totalPortfolioCost)}
+                </span>
+              </div>
+              <div className="md:col-span-2 xl:col-span-3 xl:border-r xl:border-slate-200 dark:xl:border-slate-700/70 xl:pr-3">
+                <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium block truncate">Toplam Kâr / Zarar</span>
+                <div className={`font-bold text-base sm:text-lg tracking-tight flex items-center gap-1.5 flex-wrap ${totalPortfolioPL >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                  <span>
+                    {totalPortfolioPL >= 0 ? '+' : '-'}
+                    {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(Math.abs(totalPortfolioPL))}
+                  </span>
+                  <span className="text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded">
+                    {totalPortfolioPL >= 0 ? '+' : ''}%{totalPortfolioPLPct.toFixed(1)}
+                  </span>
+                </div>
+              </div>
+              <div className="col-span-2 md:col-span-6 xl:col-span-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+                <div>
+                  <span className="text-slate-500 dark:text-slate-400 text-[11px] font-medium block">Portföy Değeri</span>
+                  <span className="font-bold text-lg sm:text-xl tracking-tight text-slate-900 dark:text-white">
+                    {new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 2 }).format(totalPortfolioValue)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    USD: <strong>${(fxRates.usdTry > 0 ? totalPortfolioValue / fxRates.usdTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  </span>
+                  <span className="text-amber-600 dark:text-amber-400">
+                    AU: <strong>{(fxRates.gramGoldTry > 0 ? totalPortfolioValue / fxRates.gramGoldTry : 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} gr</strong>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Width Main Content Area */}
+        <div className="w-full space-y-8">
             
             {currentView === 'transactions' ? (
               <>
-                 <AddTransaction 
-                  onAdd={handleAddTransaction} 
-                  onSell={handleSellTransaction}
-                  currentTransactions={transactions}
-                  allStocks={allStocks}
-                  onDefineStock={handleDefineStock}
-                  prefill={prefillBuy}
-                  onPrefillConsumed={() => setPrefillBuy(null)}
-                />
                 <PortfolioTable 
                   transactions={sortedTransactions} 
                   sellTransactions={sortedSellHistory}
                   onRemove={handleRemoveTransaction} 
                   onRemoveSell={handleRemoveSellTransaction}
+                  onUpdate={handleUpdateTransaction}
+                  onUpdateSell={handleUpdateSellTransaction}
+                  onOpenNewTransaction={() => setIsAddModalOpen(true)}
                 />
                 <GeminiAnalysis transactions={sortedTransactions} />
               </>
@@ -859,6 +859,7 @@ const App: React.FC = () => {
                 onBuyFromWatchlist={(stockCode, price) => {
                   setPrefillBuy({ stockCode, price });
                   setCurrentView('transactions');
+                  setIsAddModalOpen(true);
                 }}
               />
             ) : (
@@ -874,9 +875,25 @@ const App: React.FC = () => {
               />
             )}
 
-          </div>
-
         </div>
+
+        {/* New Buy/Sell Transaction Modal */}
+        {isAddModalOpen && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+            <div className="w-full max-w-lg animate-fade-in my-auto shadow-2xl rounded-2xl">
+              <AddTransaction
+                onAdd={handleAddTransaction}
+                onSell={handleSellTransaction}
+                currentTransactions={transactions}
+                allStocks={allStocks}
+                onDefineStock={handleDefineStock}
+                prefill={prefillBuy}
+                onPrefillConsumed={() => setPrefillBuy(null)}
+                onClose={() => setIsAddModalOpen(false)}
+              />
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

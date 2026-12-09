@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { PlusCircle, Search, Calendar, Hash, MinusCircle, TrendingUp, TrendingDown, AlertCircle } from 'lucide-react';
+import { PlusCircle, Search, Calendar, Hash, MinusCircle, TrendingUp, TrendingDown, AlertCircle, X } from 'lucide-react';
 import { Transaction, Stock, BuyType } from '../types';
 
 interface AddTransactionProps {
@@ -11,9 +11,10 @@ interface AddTransactionProps {
   onDefineStock: (stock: Stock) => void;
   prefill?: { stockCode: string; price?: number } | null;
   onPrefillConsumed?: () => void;
+  onClose?: () => void;
 }
 
-const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentTransactions, allStocks, onDefineStock, prefill, onPrefillConsumed }) => {
+const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentTransactions, allStocks, onDefineStock, prefill, onPrefillConsumed, onClose }) => {
   const [mode, setMode] = useState<'buy' | 'sell'>('buy');
   const [buyType, setBuyType] = useState<BuyType>('normal');
   
@@ -137,13 +138,15 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
     setIsDefiningNew(false);
     setNewStockName("");
     setNewStockSector("");
+    onClose?.();
   };
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
       {/* Tabs */}
-      <div className="flex border-b border-slate-100">
+      <div className="flex items-center border-b border-slate-100">
         <button
+          type="button"
           onClick={() => setMode('buy')}
           className={`flex-1 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
             mode === 'buy' ? 'bg-blue-50 text-blue-600 border-b-2 border-blue-600' : 'text-slate-500 hover:bg-slate-50'
@@ -152,6 +155,7 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
           <TrendingUp className="w-4 h-4" /> Hisse Alış
         </button>
         <button
+          type="button"
           onClick={() => setMode('sell')}
           className={`flex-1 py-4 font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
             mode === 'sell' ? 'bg-red-50 text-red-600 border-b-2 border-red-600' : 'text-slate-500 hover:bg-slate-50'
@@ -159,6 +163,16 @@ const AddTransaction: React.FC<AddTransactionProps> = ({ onAdd, onSell, currentT
         >
           <TrendingDown className="w-4 h-4" /> Hisse Satış
         </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-4 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+            title="Kapat"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       <div className="p-6">
