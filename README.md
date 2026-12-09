@@ -4,16 +4,10 @@ Borsa İstanbul (BIST100) hisseleri için alış/satış işlemlerinizi, FIFO + 
 
 ---
 
-## Ekran Görüntüleri
+## Ekran Görüntüsü
 
-### 1. Geniş Ekran Portföy Özeti, En Büyük 4 Varlık ve Portföy vs Piyasa (TWR) Grafiği
+### Geniş Ekran Portföy Özeti, En Büyük 4 Varlık ve Portföy vs Piyasa (TWR) Grafiği
 ![Portföy Özeti ve Grafikler](./docs/screen-ozet-takip.png)
-
-### 2. Hisse Takip Listem (Watchlist) ve Çoklu Kıyaslama Grafiği
-![Hisse Takip Listem ve Kıyaslama Grafiği](./docs/screen-takip-listesi.png)
-
-### 3. Hisse Detay Analizi, FIFO Ortalama Maliyet ve Bölünme (`D`) İşaretleri
-![Hisse Detay Analizi ve Bölünmeler](./docs/screen-hisse-detay.png)
 
 ---
 
@@ -119,6 +113,16 @@ npm run lint      # TypeScript tip kontrolü
 npm run build     # Üretim paketini (dist/) oluşturur
 npm run preview   # Derlenen paketi yerelde çalıştırır (http://localhost:4173)
 ```
+
+---
+
+## Diğer Ekran Görüntüleri
+
+### Hisse Takip Listem (Watchlist) ve Çoklu Kıyaslama Grafiği
+![Hisse Takip Listem ve Kıyaslama Grafiği](./docs/screen-takip-listesi.png)
+
+### Hisse Detay Analizi, FIFO Ortalama Maliyet ve Bölünme (`D`) İşaretleri
+![Hisse Detay Analizi ve Bölünmeler](./docs/screen-hisse-detay.png)
 
 ---
 
